@@ -33,7 +33,7 @@ Gebouwd met FullCalendar (`timeGridWeek`, Nederlands, week begint op maandag, 06
 
 ## Vereisten
 
-- Node.js 18+
+- Node.js 24 (of 22.13+)
 - De `balancr-api` backend draaiend (zie hieronder)
 
 ## Opstarten
@@ -45,24 +45,54 @@ cd ../balancr-api
 ./gradlew bootRun
 ```
 
-De API draait standaard op `http://localhost:8080`. CORS staat open voor `http://localhost:5173`
-(instelbaar via `app.cors.allowed-origins` in `application.properties`).
+De API draait standaard op `http://localhost:8080`.
 
 ### 2. Frontend
 
 ```bash
-cp .env.example .env   # pas VITE_API_BASE_URL aan indien nodig
+cp .env.example .env
 npm install
 npm run dev
 ```
 
-De frontend draait op `http://localhost:5173` en praat met de API via de URL in `.env`.
+De frontend draait op `http://localhost:5173`. Vite stuurt `/api` door naar `http://localhost:8080`
+(`server.proxy` in `vite.config.ts`).
+
+## Docker
+
+De frontend-service staat in `docker-compose.yml` van `balancr-api`. Zet beide repo's naast elkaar, maak
+`balancr-api/.env` aan (zie `.env.example` daar) en start database, API en frontend:
+
+```bash
+cd ../balancr-api
+docker compose up --build
+```
+
+De app staat op `http://localhost:3000`. Direct na het starten kan `/api` enkele seconden 502 geven,
+tot de API klaar is.
+
+### Hoe de frontend de API bereikt
+
+De frontend roept de API aan via het relatieve pad `/api`. In Docker stuurt nginx dat door naar
+`http://api:8080` (`nginx.conf`). De browser praat dus met één adres: CORS is niet nodig en dezelfde
+image werkt in elke omgeving waar de API als `api` bereikbaar is.
+
+## CI-pipeline
+
+`.github/workflows/ci.yml` draait bij een push en een pull request naar `main`:
+
+1. `build` — `npm ci`, lint en build
+2. `test` — `npm ci` en de tests
+3. `docker` — bij een pull request alleen de image bouwen; bij een push naar `main` ook naar Docker Hub
+   pushen, met de tags `latest` en de korte commit-SHA
+
+Nodig als GitHub secrets: `DOCKERHUB_USERNAME` en `DOCKERHUB_TOKEN`.
 
 ## Environment variabelen
 
 | Variabele            | Omschrijving                          | Default                       |
 | --------------------- | -------------------------------------- | ------------------------------ |
-| `VITE_API_BASE_URL`   | Basis-URL van de balancr-api (incl. `/api`) | `http://localhost:8080/api` |
+| `VITE_API_BASE_URL`   | Basis-URL van de balancr-api (incl. `/api`) | `/api` |
 
 ## API-laag
 
@@ -83,4 +113,5 @@ Een nieuw endpoint toevoegen (bijv. voor een nieuwe resource `Category`):
 - `npm run dev` — start de dev-server
 - `npm run build` — type-check en bouwt een productie-build
 - `npm run lint` — lint met oxlint
+- `npm test` — draait de tests met vitest
 - `npm run preview` — preview van de productie-build
